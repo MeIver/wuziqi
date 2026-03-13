@@ -3,378 +3,505 @@
 #wuziqi.py
 #Author:fengqi
 
-from graphics import *
+import tkinter as tk
+from tkinter import messagebox
 import time
-###
+
 num = [[0 for a in range(16)] for a in range(16)]
-dx = [1,1,0,-1,-1,-1,0,1] #x,y方向向量
+dx = [1,1,0,-1,-1,-1,0,1]
 dy = [0,1,1,1,0,-1,-1,-1]
 is_end = False
-go_first = 1 #先手标志
-start = 1 #轮换下棋标志
-ai = 1 #AI下棋标志
-L1_max=-100000 #剪枝阈值
+go_first = 1
+start = 1
+ai = 1
+L1_max=-100000
 L2_min=100000
-list=[] #保存已画棋子
-RESTART_FLAG = False
-QUIT_FLAG = False
-###
-win = GraphWin("五子棋",550,451)
-aiFirst = Text(Point(500,100),"")
-manFirst = Text(Point(500,140),"")
-notice = Text(Point(500,290),"") #提示轮到谁落子
-notice.setFill('red')
-last_ai = Text(Point(500,330),"") #AI最后落子点
-last_man = Text(Point(500,370),"") #玩家最后落子点
-QUIT = Text(Point(500,20),"退出")
-QUIT.setFill('red')
-RESTART = Text(Point(500,60),"重玩")
-RESTART.setFill('red')
-#数据初始化，把棋盘上的棋子和提示清空
-def init():
-    global is_end,start,go_first,RESTART_FLAG
-    is_end=False
-    start=1
-    go_first=1
-    RESTART_FLAG=False
-    QUIT_FLAG=False
-    for i in range(16):
-        for j in range(16):
-            if(num[i][j]!=0):
-                num[i][j]=0
-    for i in range(len(list)):
-        list[-1].undraw()
-        list.pop(-1)
-    aiFirst.setText("AI 先手")
-    manFirst.setText("我先手")
-    notice.setText("")
-    last_ai.setText("")
-    last_man.setText("")
-#画棋盘
-def drawWin():
-    win.setBackground('yellow')
-    for i in range(0,451,30):
-        line=Line(Point(i,0),Point(i,450))
-        line.draw(win)
-    for j in range(0,451,30):
-        line=Line(Point(0,j),Point(450,j))
-        line.draw(win)
-    Rectangle(Point(460,5),Point(540,35)).draw(win)
-    Rectangle(Point(460,45),Point(540,75)).draw(win)
-    Rectangle(Point(460,85),Point(540,115)).draw(win)
-    Rectangle(Point(460,125),Point(540,155)).draw(win)
-    Rectangle(Point(452,275),Point(548,305)).draw(win)
-    Rectangle(Point(452,307),Point(548,395)).draw(win)
-    aiFirst.draw(win)
-    manFirst.draw(win)
-    notice.draw(win)
-    last_ai.draw(win)
-    last_man.draw(win)
-    QUIT.draw(win)
-    RESTART.draw(win)
-#判断该点是否在棋盘范围内
-def inBoard(x,y):
-    if(x>=0 and x<=15 and y>=0 and y<=15): return True
-    else: return False
-#判断该点是否可落子，即是否在棋盘内且没有落子
-def downOk(x,y):
-    if(inBoard(x,y) and num[x][y]==0): return True
-    else: return False
-#该点值是否和i值相等，即该点棋子颜色和i相同
-def sameColor(x,y,i):
-    if(inBoard(x,y) and num[x][y]==i): return True
-    else: return False
-#在给定的方向v(v区分正负)上，和该点同色棋子的个数
-def numInline(x,y,v):
-    i=x+dx[v]; j=y+dy[v]
-    s=0; ref=num[x][y]
-    if(ref==0): return 0
-    while(sameColor(i,j,ref)):
-        s=s+1; i=i+dx[v]; j=j+dy[v]
-    return s
-#该点四个方向里(即v不区分正负)，活四局势的个数
-def liveFour(x,y):
-    key=num[x][y]; s=0
-    for u in range(4):
-        samekey=1
-        samekey,i=numofSamekey(x,y,u,1,key,samekey)
-        if(not downOk(x+dx[u]*i,y+dy[u]*i)):
-            continue
-        samekey,i=numofSamekey(x,y,u,-1,key,samekey)
-        if(not downOk(x+dx[u]*i,y+dy[u]*i)):
-            continue
-        if(samekey==4):
-            s=s+1
-    return s
-#该点八个方向里(即v区分正负)，冲四局势的个数
-def chongFour(x,y):
-    key=num[x][y]; s=0
-    for u in range(8):
-        samekey=0; flag=True; i=1
-        while(sameColor(x+dx[u]*i,y+dy[u]*i,key) or flag):
-            if(not sameColor(x+dx[u]*i,y+dy[u]*i,key)):
-                if(flag and inBoard(x+dx[u]*i,y+dy[u]*i) and num[x+dx[u]*i][y+dy[u]*i]!=0):
-                    samekey-=10
-                flag=False
-            samekey+=1
-            i+=1
-        i-=1
-        if(not inBoard(x+dx[u]*i,y+dy[u]*i)):
-            continue
-        samekey,i=numofSamekey(x,y,u,-1,key,samekey)
-        if(samekey==4):
-            s+=1
-    return s-liveFour(x,y)*2
-#该点四个方向里活三，以及八个方向里断三的个数
-def liveThree(x,y):
-    key=num[x][y]; s=0
-    for u in range(4):
-        samekey=1
-        samekey,i=numofSamekey(x,y,u,1,key,samekey)
-        if(not downOk(x+dx[u]*i,y+dy[u]*i)):
-            continue
-        if(not downOk(x+dx[u]*(i+1),y+dy[u]*(i+1))):
-            continue
-        samekey,i=numofSamekey(x,y,u,-1,key,samekey)
-        if(not downOk(x+dx[u]*i,y+dy[u]*i)):
-            continue
-        if(not downOk(x+dx[u]*(i-1),y+dy[u]*(i-1))):
-            continue
-        if(samekey==3):
-            s+=1
-    for u in range(8):
-        samekey=0; flag=True; i=1
-        while(sameColor(x+dx[u]*i,y+dy[u]*i,key) or flag):
-            if(not sameColor(x+dx[u]*i,y+dy[u]*i,key)):
-                if(flag and inBoard(x+dx[u]*i,y+dy[u]*i) and num[x+dx[u]*i][y+dy[u]*i]!=0):
-                    samekey-=10
-                flag=False
-            samekey+=1
-            i+=1
-        if(not downOk(x+dx[u]*i,y+dy[u]*i)):
-            continue
-        if(inBoard(x+dx[u]*(i-1),y+dy[u]*(i-1)) and num[x+dx[u]*(i-1)][y+dy[u]*(i-1)]==0):
-            continue
-        samekey,i=numofSamekey(x,y,u,1,key,samekey)
-        if(not downOk(x+dx[u]*i,y+dy[u]*i)):
-            continue
-        if(samekey==3):
-            s+=1
-    return s
-#该点在四个方向里，是否有六子或以上连线
-def overLine(x,y):
-    flag=False
-    for u in range(4):
-        if((numInline(x,y,u)+numInline(x,y,u+4))>4):
-            flag=True
-    return flag
-#该黑子点是否是禁手点，黑子禁手直接判输
-def ban(x,y):
-    if(sameColor(x,y,3-go_first)):
-        return False
-    flag=((liveThree(x,y)>1) or (overLine(x,y)) or ((liveFour(x,y)+chongFour(x,y))>1))
-    return flag
-#统计在u方向上，和key值相同的点的个数，即和key同色的连子个数
-def numofSamekey(x,y,u,i,key,sk):
-    if(i==1):
-        while(sameColor(x+dx[u]*i,y+dy[u]*i,key)):
-            sk+=1
-            i+=1
-    elif(i==-1):
-        while(sameColor(x+dx[u]*i,y+dy[u]*i,key)):
-            sk+=1
-            i-=1
-    return sk,i
-#游戏是否结束，如果有五子连线或出现禁手
-def gameOver(x,y):
-    global is_end
-    for u in range(4):
-        if((numInline(x,y,u)+numInline(x,y,u+4))>=4):
-            is_end=True
-            return True
-    return False
-#对该点落子后的局势进行估分
-def getScore(x,y):
-    global is_end
-    if(ban(x,y)):
-        return 0
-    if(gameOver(x,y)):
+move_count = 0
+ai_strength = 2
+current_board = 1
+
+class WuziqiApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("五子棋")
+        self.root.geometry("800x600")
+        self.root.resizable(False, False)
+        
+        self.board_style = tk.IntVar(value=1)
+        self.ai_strength_var = tk.IntVar(value=2)
+        
+        self.create_widgets()
+        self.init_data()
+        self.draw_board()
+        
+    def create_widgets(self):
+        self.canvas = tk.Canvas(self.root, width=600, height=600, bg='#F0D9B5')
+        self.canvas.pack(side=tk.LEFT)
+        self.canvas.bind("<Button-1>", self.on_click)
+        
+        control_frame = tk.Frame(self.root, width=200, height=600, bg='#E6E6FA')
+        control_frame.pack(side=tk.RIGHT, fill=tk.Y)
+        control_frame.pack_propagate(False)
+        
+        top_frame = tk.Frame(control_frame, bg='#E6E6FA')
+        top_frame.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+        
+        button_frame = tk.Frame(control_frame, bg='#E6E6FA', height=160)
+        button_frame.pack(side=tk.BOTTOM, fill=tk.X)
+        button_frame.pack_propagate(False)
+        
+        tk.Label(top_frame, text="五子棋游戏", font=("微软雅黑", 16, "bold"), bg='#E6E6FA').pack(pady=10)
+        
+        tk.Label(top_frame, text="棋盘风格:", font=("微软雅黑", 12), bg='#E6E6FA').pack(pady=5)
+        tk.Radiobutton(top_frame, text="传统棋盘", variable=self.board_style, value=1, command=self.change_board, bg='#E6E6FA', font=("微软雅黑", 10)).pack(anchor=tk.W, padx=20)
+        tk.Radiobutton(top_frame, text="水晶棋盘", variable=self.board_style, value=2, command=self.change_board, bg='#E6E6FA', font=("微软雅黑", 10)).pack(anchor=tk.W, padx=20)
+        tk.Radiobutton(top_frame, text="蓝色棋盘", variable=self.board_style, value=3, command=self.change_board, bg='#E6E6FA', font=("微软雅黑", 10)).pack(anchor=tk.W, padx=20)
+        
+        tk.Label(top_frame, text="AI强度:", font=("微软雅黑", 12), bg='#E6E6FA').pack(pady=(15,5))
+        tk.Radiobutton(top_frame, text="简单", variable=self.ai_strength_var, value=1, command=self.set_ai_strength, bg='#E6E6FA', font=("微软雅黑", 10)).pack(anchor=tk.W, padx=20)
+        tk.Radiobutton(top_frame, text="中等", variable=self.ai_strength_var, value=2, command=self.set_ai_strength, bg='#E6E6FA', font=("微软雅黑", 10)).pack(anchor=tk.W, padx=20)
+        tk.Radiobutton(top_frame, text="困难", variable=self.ai_strength_var, value=3, command=self.set_ai_strength, bg='#E6E6FA', font=("微软雅黑", 10)).pack(anchor=tk.W, padx=20)
+        
+        self.move_label = tk.Label(top_frame, text="当前手数: 0", font=("微软雅黑", 12), bg='#E6E6FA')
+        self.move_label.pack(pady=10)
+        
+        self.notice_label = tk.Label(top_frame, text="请选择先手", font=("微软雅黑", 11), bg='#E6E6FA', fg='red')
+        self.notice_label.pack(pady=5)
+        
+        self.last_ai_label = tk.Label(top_frame, text="", font=("微软雅黑", 10), bg='#E6E6FA', justify=tk.LEFT, height=2)
+        self.last_ai_label.pack(pady=2, padx=10, anchor=tk.W)
+        
+        self.last_man_label = tk.Label(top_frame, text="", font=("微软雅黑", 10), bg='#E6E6FA', justify=tk.LEFT, height=2)
+        self.last_man_label.pack(pady=2, padx=10, anchor=tk.W)
+        tk.Button(button_frame, text="AI先手", command=self.ai_first, bg='#4CAF50', fg='white', font=("微软雅黑", 10), width=12).pack(pady=5)
+        tk.Button(button_frame, text="玩家先手", command=self.man_first, bg='#2196F3', fg='white', font=("微软雅黑", 10), width=12).pack(pady=5)
+        tk.Button(button_frame, text="重新开始", command=self.restart, bg='#FF9800', fg='white', font=("微软雅黑", 10), width=12).pack(pady=5)
+        tk.Button(button_frame, text="退出游戏", command=self.quit_game, bg='#f44336', fg='white', font=("微软雅黑", 10), width=12).pack(pady=5)
+        
+    def init_data(self):
+        global is_end, start, go_first, move_count, num
         is_end=False
-        return 10000
-    score=liveFour(x,y)*1000+(chongFour(x,y)+liveThree(x,y))*100
-    for u in range(8):
-        if(inBoard(x+dx[u],y+dy[u]) and num[x+dx[u]][y+dy[u]]!=0):
-            score=score+1
-    return score
-#博弈树第一层
-def AI1():
-    global L1_max
-    L1_max=-100000
-    if(num[8][8]==0 and go_first==ai):
-        return go(8,8)
-    keyi=-1; keyj=-1
-    for x in [8,7,9,6,10,5,11,4,12,3,13,2,14,1,15,0]:
-        for y in [8,7,9,6,10,5,11,4,12,3,13,2,14,1,15,0]:
-            if(not downOk(x,y)):
-                continue
-            num[x][y]=ai
-            tempp=getScore(x,y)
-            if(tempp==0):
-                num[x][y]=0; continue
-            if(tempp==10000):
-                return go(x,y)
-            tempp=AI2()
-            num[x][y]=0
-            if(tempp>L1_max): #取极大
-                L1_max=tempp; keyi=x; keyj=y
-    go(keyi,keyj)
-#博弈树第二层
-def AI2():
-    global L2_min
-    L2_min=100000
-    for x in [8,7,9,6,10,5,11,4,12,3,13,2,14,1,15,0]:
-        for y in [8,7,9,6,10,5,11,4,12,3,13,2,14,1,15,0]:
-            if(not downOk(x,y)):
-                continue
-            num[x][y]=3-ai
-            tempp=getScore(x,y)
-            if(tempp==0):
-                num[x][y]=0; continue
-            if(tempp==10000):
-                num[x][y]=0; return -10000
-            tempp=AI3(tempp)
-            if(tempp<L1_max): #L1层剪枝
-                num[x][y]=0; return -10000
-            num[x][y]=0
-            if(tempp<L2_min): #取极小
-                L2_min=tempp
-    return L2_min
-#博弈树第三层
-def AI3(p2):
-    keyp=-100000
-    for x in [8,7,9,6,10,5,11,4,12,3,13,2,14,1,15,0]:
-        for y in [8,7,9,6,10,5,11,4,12,3,13,2,14,1,15,0]:
-            if(not downOk(x,y)):
-                continue
-            num[x][y]=ai
-            tempp=getScore(x,y)
-            if(tempp==0):
-                num[x][y]=0; continue
-            if(tempp==10000):
-                num[x][y]=0; return 10000
-            if(tempp-p2*2>L2_min): #L2层剪枝
-                num[x][y]=0; return 10000
-            num[x][y]=0
-            if(tempp-p2*2>keyp): #取极大
-                keyp=tempp-p2*2
-    return keyp
-#选手下棋
-def manPlay():
-    p=win.getMouse()
-    if(Restart(p) or Quit(p)): return
-    x=round(p.getX()/30)
-    y=round(p.getY()/30)
-    if(downOk(x,y)): go(x,y)
-    else: manPlay()
-#落下一子并且判断游戏是否结束
-def go(x,y):
-    global is_end
-    c=Circle(Point(x*30,y*30),13)
-    if(start==ai):
-        num[x][y]=ai
-        last_ai.setText("AI 落子:\n(x:y)=("+str(x)+":"+str(y)+")")
-        if(go_first==ai): c.setFill('black')
-        else: c.setFill('white')
-    else:
-        num[x][y]=3-ai
-        last_man.setText("玩家落子:\n(x:y)=("+str(x)+":"+str(y)+")")
-        if(go_first==ai): c.setFill('white')
-        else: c.setFill('black')
-    c.draw(win)
-    list.append(c)
-    if(ban(x,y)):
-        if(start==ai):
-            notice.setText("AI 禁手,玩家赢!\n点击重玩")
-        else:
-            notice.setText("玩家禁手,AI 赢!\n点击重玩")
-        is_end=True
-    elif(gameOver(x,y)):
-        if(start==ai):
-            notice.setText("AI 赢!\n点击重玩")
-        else:
-            notice.setText("玩家赢!\n点击重玩")
-##是否重新开始游戏
-def Restart(p):
-    global RESTART_FLAG
-    x=p.getX(); y=p.getY()
-    if((abs(500-x)<40) and (abs(60-y)<15)): #restart
-        init()
-        RESTART_FLAG=True
-        notice.setText("重新开始")
-        time.sleep(1)
-        return True
-    else:
-        return False
-##是否退出游戏
-def Quit(p):
-    global QUIT_FLAG, is_end
-    x=p.getX(); y=p.getY()
-    if((abs(500-x)<40) and (abs(20-y)<15)): #quit
-        init()
-        QUIT_FLAG=True
-        is_end=True
-        notice.setText("退出")
-        time.sleep(1)
-        return True
-    else:
-        return False
-##选择先后手
-def whoStart(p):
-    global start, go_first
-    x=p.getX(); y=p.getY()
-    if((abs(500-x)<40) and (abs(100-y)<15)): #AI 先手
         start=1
         go_first=1
-        aiFirst.setText("AI 执黑")
-        manFirst.setText("玩家执白")
-        return True
-    elif((abs(500-x)<40) and (abs(140-y)<15)): #玩家先手
-        start=2
-        go_first=2
-        aiFirst.setText("AI 执白")
-        manFirst.setText("玩家执黑")
-        return True
-    else:
-        return False
-##------------------------------------------------------------------##
-#主程序入口
-if __name__=='__main__':
-    init()
-    drawWin()
-    notice.setText("请选择先手")
-    p=win.getMouse()
-    while(not whoStart(p) and not Quit(p)):
-        p=win.getMouse()
-    while(not is_end):
-        RESTART_FLAG=False
-        if(start==ai):
-            notice.setText("AI 正在下棋...")
-            AI1()
+        move_count=0
+        for i in range(16):
+            for j in range(16):
+                if(num[i][j]!=0):
+                    num[i][j]=0
+        self.pieces = []
+        self.update_move_count()
+        self.last_ai_label.config(text="")
+        self.last_man_label.config(text="")
+        
+    def update_move_count(self):
+        self.move_label.config(text=f"当前手数: {move_count}")
+        
+    def change_board(self):
+        style = self.board_style.get()
+        if style == 1:
+            self.canvas.config(bg='#F0D9B5')
+        elif style == 2:
+            self.canvas.config(bg='#D0F0FF')
+        elif style == 3:
+            self.canvas.config(bg='#E3F2FD')
+        self.draw_board()
+        self.redraw_pieces()
+        
+    def set_ai_strength(self):
+        global ai_strength
+        ai_strength = self.ai_strength_var.get()
+        
+    def draw_board(self):
+        self.canvas.delete("grid")
+        style = self.board_style.get()
+        
+        if style == 1:
+            line_color = '#000000'
+        elif style == 2:
+            line_color = '#4682B4'
         else:
-            notice.setText("请你下棋...")
-            manPlay()
-        start=3-start
-        if(RESTART_FLAG):
-            notice.setText("请选择先手")
-            p=win.getMouse()
-            while(not whoStart(p) and not Quit(p)):
-                p=win.getMouse()
-        elif(not QUIT_FLAG and is_end):
-            p=win.getMouse()
-            while(not Restart(p) and not Quit(p)):
-                p=win.getMouse()
-            if(RESTART_FLAG):
-                notice.setText("请选择先手")
-                p=win.getMouse()
-                while(not whoStart(p) and not Quit(p)):
-                    p=win.getMouse()
+            line_color = '#1976D2'
+            
+        for i in range(16):
+            self.canvas.create_line(30 + i*35, 30, 30 + i*35, 555, fill=line_color, tags="grid")
+            self.canvas.create_line(30, 30 + i*35, 555, 30 + i*35, fill=line_color, tags="grid")
+        
+        if style == 1:
+            star_points = [(3,3), (3,11), (7,7), (11,3), (11,11)]
+            for px, py in star_points:
+                self.canvas.create_oval(28+px*35, 28+py*35, 32+px*35, 32+py*35, fill=line_color, tags="grid")
+        
+    def redraw_pieces(self):
+        for piece in self.pieces:
+            self.canvas.delete(piece)
+        self.pieces = []
+        for i in range(16):
+            for j in range(16):
+                if num[i][j] == 1:
+                    self.draw_piece(i, j, 'black')
+                elif num[i][j] == 2:
+                    self.draw_piece(i, j, 'white')
+                    
+    def draw_piece(self, x, y, color):
+        px = 30 + x * 35
+        py = 30 + y * 35
+        style = self.board_style.get()
+        
+        if style == 2:
+            if color == 'black':
+                piece = self.canvas.create_oval(px-14, py-14, px+14, py+14, fill='#000000', outline='#888888', width=2)
+            else:
+                piece = self.canvas.create_oval(px-14, py-14, px+14, py+14, fill='#FFFFFF', outline='#CCCCCC', width=2)
+                self.canvas.create_oval(px-10, py-10, px+10, py+10, fill='#FFFFFF', outline='#FFFFFF')
+        elif style == 3:
+            if color == 'black':
+                piece = self.canvas.create_oval(px-14, py-14, px+14, py+14, fill='#263238', outline='#37474F', width=2)
+            else:
+                piece = self.canvas.create_oval(px-14, py-14, px+14, py+14, fill='#ECEFF1', outline='#CFD8DC', width=2)
+        else:
+            if color == 'black':
+                piece = self.canvas.create_oval(px-14, py-14, px+14, py+14, fill='black')
+            else:
+                piece = self.canvas.create_oval(px-14, py-14, px+14, py+14, fill='white')
+        self.pieces.append(piece)
+        
+    def ai_first(self):
+        global start, go_first
+        start = 1
+        go_first = 1
+        self.notice_label.config(text="AI执黑, 玩家执白")
+        self.game_loop()
+        
+    def man_first(self):
+        global start, go_first
+        start = 2
+        go_first = 2
+        self.notice_label.config(text="玩家执黑, AI执白")
+        
+    def restart(self):
+        self.init_data()
+        self.draw_board()
+        self.notice_label.config(text="请选择先手")
+        
+    def quit_game(self):
+        self.root.quit()
+        
+    def on_click(self, event):
+        global start
+        if is_end:
+            return
+        if go_first == 0:
+            return
+        if start != 3 - ai:
+            return
+            
+        x = round((event.x - 30) / 35)
+        y = round((event.y - 30) / 35)
+        
+        if 0 <= x <= 15 and 0 <= y <= 15 and num[x][y] == 0:
+            self.go(x, y)
+            self.root.update()
+            if not is_end:
+                self.game_loop()
+                
+    def game_loop(self):
+        global start
+        while not is_end:
+            if start == ai:
+                self.notice_label.config(text="AI正在思考...")
+                self.root.update()
+                self.AI1()
+            else:
+                self.notice_label.config(text="请您下棋...")
+                break
+                
+    def go(self, x, y):
+        global is_end, start, move_count
+        if start == ai:
+            num[x][y] = ai
+            self.last_ai_label.config(text=f"AI落子:\n({x},{y})")
+            if go_first == ai:
+                self.draw_piece(x, y, 'black')
+            else:
+                self.draw_piece(x, y, 'white')
+        else:
+            num[x][y] = 3 - ai
+            self.last_man_label.config(text=f"玩家落子:\n({x},{y})")
+            if go_first == ai:
+                self.draw_piece(x, y, 'white')
+            else:
+                self.draw_piece(x, y, 'black')
+        
+        move_count += 1
+        self.update_move_count()
+        
+        if self.ban(x, y):
+            if start == ai:
+                self.notice_label.config(text="AI禁手,玩家赢!")
+            else:
+                self.notice_label.config(text="玩家禁手,AI赢!")
+            is_end = True
+        elif self.gameOver(x, y):
+            if start == ai:
+                self.notice_label.config(text="AI赢!")
+            else:
+                self.notice_label.config(text="玩家赢!")
+            is_end = True
+        
+        start = 3 - start
+        
+    def inBoard(self, x, y):
+        if(x>=0 and x<=15 and y>=0 and y<=15): return True
+        else: return False
+        
+    def downOk(self, x, y):
+        if(self.inBoard(x,y) and num[x][y]==0): return True
+        else: return False
+        
+    def sameColor(self, x, y, i):
+        if(self.inBoard(x,y) and num[x][y]==i): return True
+        else: return False
+        
+    def numInline(self, x, y, v):
+        i=x+dx[v]; j=y+dy[v]
+        s=0; ref=num[x][y]
+        if(ref==0): return 0
+        while(self.sameColor(i,j,ref)):
+            s=s+1; i=i+dx[v]; j=j+dy[v]
+        return s
+        
+    def liveFour(self, x, y):
+        key=num[x][y]; s=0
+        for u in range(4):
+            samekey=1
+            samekey,i=self.numofSamekey(x,y,u,1,key,samekey)
+            if(not self.downOk(x+dx[u]*i,y+dy[u]*i)):
+                continue
+            samekey,i=self.numofSamekey(x,y,u,-1,key,samekey)
+            if(not self.downOk(x+dx[u]*i,y+dy[u]*i)):
+                continue
+            if(samekey==4):
+                s=s+1
+        return s
+        
+    def chongFour(self, x, y):
+        key=num[x][y]; s=0
+        for u in range(8):
+            samekey=0; flag=True; i=1
+            while(self.sameColor(x+dx[u]*i,y+dy[u]*i,key) or flag):
+                if(not self.sameColor(x+dx[u]*i,y+dy[u]*i,key)):
+                    if(flag and self.inBoard(x+dx[u]*i,y+dy[u]*i) and num[x+dx[u]*i][y+dy[u]*i]!=0):
+                        samekey-=10
+                    flag=False
+                samekey+=1
+                i+=1
+            i-=1
+            if(not self.inBoard(x+dx[u]*i,y+dy[u]*i)):
+                continue
+            samekey,i=self.numofSamekey(x,y,u,-1,key,samekey)
+            if(samekey==4):
+                s+=1
+        return s-self.liveFour(x,y)*2
+        
+    def liveThree(self, x, y):
+        key=num[x][y]; s=0
+        for u in range(4):
+            samekey=1
+            samekey,i=self.numofSamekey(x,y,u,1,key,samekey)
+            if(not self.downOk(x+dx[u]*i,y+dy[u]*i)):
+                continue
+            if(not self.downOk(x+dx[u]*(i+1),y+dy[u]*(i+1))):
+                continue
+            samekey,i=self.numofSamekey(x,y,u,-1,key,samekey)
+            if(not self.downOk(x+dx[u]*i,y+dy[u]*i)):
+                continue
+            if(not self.downOk(x+dx[u]*(i-1),y+dy[u]*(i-1))):
+                continue
+            if(samekey==3):
+                s+=1
+        for u in range(8):
+            samekey=0; flag=True; i=1
+            while(self.sameColor(x+dx[u]*i,y+dy[u]*i,key) or flag):
+                if(not self.sameColor(x+dx[u]*i,y+dy[u]*i,key)):
+                    if(flag and self.inBoard(x+dx[u]*i,y+dy[u]*i) and num[x+dx[u]*i][y+dy[u]*i]!=0):
+                        samekey-=10
+                    flag=False
+                samekey+=1
+                i+=1
+            if(not self.downOk(x+dx[u]*i,y+dy[u]*i)):
+                continue
+            if(self.inBoard(x+dx[u]*(i-1),y+dy[u]*(i-1)) and num[x+dx[u]*(i-1)][y+dy[u]*(i-1)]==0):
+                continue
+            samekey,i=self.numofSamekey(x,y,u,1,key,samekey)
+            if(not self.downOk(x+dx[u]*i,y+dy[u]*i)):
+                continue
+            if(samekey==3):
+                s+=1
+        return s
+        
+    def overLine(self, x, y):
+        flag=False
+        for u in range(4):
+            if((self.numInline(x,y,u)+self.numInline(x,y,u+4))>4):
+                flag=True
+        return flag
+        
+    def ban(self, x, y):
+        if(self.sameColor(x,y,3-go_first)):
+            return False
+        flag=((self.liveThree(x,y)>1) or (self.overLine(x,y)) or ((self.liveFour(x,y)+self.chongFour(x,y))>1))
+        return flag
+        
+    def numofSamekey(self, x, y, u, i, key, sk):
+        if(i==1):
+            while(self.sameColor(x+dx[u]*i,y+dy[u]*i,key)):
+                sk+=1
+                i+=1
+        elif(i==-1):
+            while(self.sameColor(x+dx[u]*i,y+dy[u]*i,key)):
+                sk+=1
+                i-=1
+        return sk,i
+        
+    def gameOver(self, x, y):
+        global is_end
+        for u in range(4):
+            if((self.numInline(x,y,u)+self.numInline(x,y,u+4))>=4):
+                is_end=True
+                return True
+        return False
+        
+    def getPositionScore(self, x, y):
+        if num[x][y] != 0:
+            return 0
+        num[x][y] = ai
+        attack = self.getScore(x, y)
+        num[x][y] = 3 - ai
+        defend = self.getScore(x, y)
+        num[x][y] = 0
+        return max(attack, defend) + defend * 0.5
+
+    def getScore(self, x, y):
+        global is_end
+        if(self.ban(x,y)):
+            return 0
+        if(self.gameOver(x,y)):
+            is_end=False
+            return 10000
+        score=self.liveFour(x,y)*5000+self.chongFour(x,y)*1000+self.liveThree(x,y)*500
+        for u in range(8):
+            if(self.inBoard(x+dx[u],y+dy[u]) and num[x+dx[u]][y+dy[u]]!=0):
+                score=score+1
+        return score
+        
+    def AI1(self):
+        global L1_max, ai_strength
+        L1_max=-100000
+        if(num[8][8]==0 and go_first==ai):
+            return self.go(8,8)
+        keyi=-1; keyj=-1
+        search_positions = self.get_search_positions()
+        scored_positions = []
+        for (x, y) in search_positions:
+            if(not self.downOk(x,y)):
+                continue
+            num[x][y]=ai
+            tempp=self.getScore(x,y)
+            num[x][y]=0
+            if(tempp>=10000):
+                return self.go(x,y)
+            num[x][y]=3-ai
+            tempd=self.getScore(x,y)
+            num[x][y]=0
+            if(tempd>=10000):
+                return self.go(x,y)
+            total = tempp + tempd * 0.9
+            scored_positions.append((-total, x, y))
+        scored_positions.sort()
+        if ai_strength == 1:
+            scored_positions = scored_positions[:6]
+        elif ai_strength == 2:
+            scored_positions = scored_positions[:12]
+        else:
+            scored_positions = scored_positions[:20]
+        for (s, x, y) in scored_positions:
+            if keyi == -1:
+                keyi=x; keyj=y
+            num[x][y]=ai
+            tempp=-s
+            if ai_strength >= 2:
+                tempp=self.AI2()
+            num[x][y]=0
+            if(tempp>L1_max):
+                L1_max=tempp; keyi=x; keyj=y
+        self.go(keyi,keyj)
+        
+    def AI2(self):
+        global L2_min, ai_strength
+        L2_min=100000
+        search_positions = self.get_search_positions()
+        if ai_strength == 2:
+            search_positions = search_positions[:10]
+        else:
+            search_positions = search_positions[:15]
+        for (x, y) in search_positions:
+            if(not self.downOk(x,y)):
+                continue
+            num[x][y]=3-ai
+            tempp=self.getScore(x,y)
+            num[x][y]=0
+            if(tempp>=10000):
+                return -10000
+            num[x][y]=3-ai
+            if ai_strength >= 3:
+                tempp=self.AI3(tempp)
+            num[x][y]=0
+            if(tempp<L2_min):
+                L2_min=tempp
+        return L2_min
+        
+    def AI3(self, p2):
+        keyp=-100000
+        search_positions = self.get_search_positions()[:10]
+        for (x, y) in search_positions:
+            if(not self.downOk(x,y)):
+                continue
+            num[x][y]=ai
+            tempp=self.getScore(x,y)
+            num[x][y]=0
+            if(tempp>=10000):
+                return 10000
+            num[x][y]=ai
+            if(tempp-p2*2>L2_min):
+                num[x][y]=0; return 10000
+            num[x][y]=0
+            if(tempp-p2*2>keyp):
+                keyp=tempp-p2*2
+        return keyp
+        
+    def get_search_positions(self):
+        positions = set()
+        has_pieces = False
+        for i in range(16):
+            for j in range(16):
+                if num[i][j] != 0:
+                    has_pieces = True
+                    for dx_val in range(-2, 3):
+                        for dy_val in range(-2, 3):
+                            nx, ny = i + dx_val, j + dy_val
+                            if 0 <= nx <= 15 and 0 <= ny <= 15 and num[nx][ny] == 0:
+                                positions.add((nx, ny))
+        if not has_pieces:
+            return [(7,7),(8,7),(7,8),(8,8)]
+        result = list(positions)
+        result.sort(key=lambda p: self.getPositionScore(p[0], p[1]), reverse=True)
+        if ai_strength == 1:
+            return result[:15]
+        elif ai_strength == 2:
+            return result[:25]
+        return result[:40]
+
+if __name__=='__main__':
+    root = tk.Tk()
+    app = WuziqiApp(root)
+    root.mainloop()
